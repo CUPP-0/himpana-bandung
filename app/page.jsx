@@ -28,21 +28,16 @@ async function getPublicData() {
       dataUlang: dataUlang || 0,
     };
   } catch (error) {
+    const errorDetails =
+      error && typeof error === "object"
+        ? Object.getOwnPropertyNames(error).reduce((details, key) => {
+            details[key] = error[key];
+            return details;
+          }, {})
+        : { message: String(error) };
     console.error(
       "Public member statistics error:",
-      JSON.stringify(
-        {
-          name: error?.name,
-          message: error?.message || String(error),
-          code: error?.code,
-          details: error?.details,
-          hint: error?.hint,
-          status: error?.status,
-          stack: error?.stack,
-        },
-        null,
-        2
-      )
+      JSON.stringify(errorDetails, null, 2)
     );
   }
   try {
