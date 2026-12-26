@@ -116,5 +116,20 @@ ALTER TABLE whatsapp_logs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE whatsapp_settings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE member_deaths ENABLE ROW LEVEL SECURITY;
 
+
+-- Backend menggunakan SUPABASE_SERVICE_ROLE_KEY.
+-- RLS tetap aktif; berikan privilege SQL kepada service_role agar query backend dapat berjalan.
+GRANT ALL PRIVILEGES ON TABLE
+  public.admins,
+  public.members,
+  public.payments,
+  public.data_ulang_history,
+  public.whatsapp_logs,
+  public.whatsapp_settings,
+  public.member_deaths
+TO service_role;
+
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO service_role;
+
 -- Buat hash: node -e "console.log(require('bcryptjs').hashSync('PASSWORD_ANDA',12))"
 -- INSERT INTO admins(username,password_hash) VALUES('admin','HASH_BCRYPT_DI_SINI');
