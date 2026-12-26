@@ -32,6 +32,9 @@ create table if not exists public.members (
 );
 create index if not exists idx_members_nama on public.members(nama);
 create index if not exists idx_members_nomor_pensiun on public.members(nomor_pensiun);
+create unique index if not exists uq_members_nomor_pensiun
+  on public.members(nomor_pensiun)
+  where nomor_pensiun is not null and btrim(nomor_pensiun) <> '';
 create index if not exists idx_members_status on public.members(status_kta,status_data_ulang);
 
 create table if not exists public.payments (
