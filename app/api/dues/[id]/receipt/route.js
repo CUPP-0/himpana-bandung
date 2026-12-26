@@ -1,5 +1,5 @@
 import {NextResponse} from "next/server";
-import pool from "@/lib/db";
+import supabase from "@/lib/db";
 import {requireAdmin} from "@/lib/auth";
 
 export const runtime="nodejs";
@@ -46,7 +46,13 @@ export async function GET(req,{params}) {
   try {
     await requireAdmin();
     const {id}=await params;
-    const [[p]]=await pool.execute("SELECT p.*,m.nama,m.nomor_pensiun,m.nomor_anggota FROM payments p JOIN members m ON m.id=p.member_id WHERE p.id=? LIMIT 1",[id]);
+    const {data:payment,error}=await supabase
+      .from("payments")
+      .select("*,members!inner(nama,nomor_pensiun,nomor_anggota)")
+      .eq("id",id)
+      .maybeSingle();
+    if(error) throw error;
+    const p=payment?{...payment,...payment.members}:null;
     if(!p) return NextResponse.json({error:"Transaksi tidak ditemukan."},{status:404});
     const date=new Date(p.tanggal_bayar);
     const tanggal=Number.isNaN(date.getTime())?String(p.tanggal_bayar):new Intl.DateTimeFormat("id-ID",{day:"2-digit",month:"long",year:"numeric",timeZone:"UTC"}).format(date);

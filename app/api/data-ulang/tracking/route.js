@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import pool from "@/lib/db";
+import supabase from "@/lib/db";
 
 export async function POST(req) {
   try {
@@ -9,23 +9,33 @@ export async function POST(req) {
       return NextResponse.json({ error: "Nomor pensiun atau nomor KTA wajib diisi." }, { status: 400 });
     }
 
-    const [rows] = await pool.execute(
-      `SELECT id, nama, nomor_pensiun, nomor_anggota, status_data_ulang, created_at, updated_at
-       FROM members
-       WHERE nomor_pensiun = ? OR nomor_anggota = ?
-       LIMIT 1`,
-      [nomor, nomor]
-    );
-    if (!rows.length) {
+    const [byPension, byKta] = await Promise.all([
+      supabase.from("members")
+        .select("id,nama,nomor_pensiun,nomor_anggota,status_data_ulang,created_at,updated_at")
+        .eq("nomor_pensiun", nomor)
+        .limit(1)
+        .maybeSingle(),
+      supabase.from("members")
+        .select("id,nama,nomor_pensiun,nomor_anggota,status_data_ulang,created_at,updated_at")
+        .eq("nomor_anggota", nomor)
+        .limit(1)
+        .maybeSingle(),
+    ]);
+    if (byPension.error) throw byPension.error;
+    if (byKta.error) throw byKta.error;
+    const member = byPension.data || byKta.data;
+    if (!member) {
       return NextResponse.json({ error: "Data tidak ditemukan. Periksa kembali nomor pensiun atau nomor KTA Anda." }, { status: 404 });
     }
 
-    const member = rows[0];
-    const [history] = await pool.execute(
-      `SELECT status_sebelumnya, status_baru, catatan, changed_at
-       FROM data_ulang_history WHERE member_id = ? ORDER BY changed_at ASC, id ASC`,
-      [member.id]
-    );
+    const { data: history, error: historyError } = await supabase
+      .from("data_ulang_history")
+      .select("status_sebelumnya,status_baru,catatan,changed_at")
+      .eq("member_id", member.id)
+      .order("changed_at")
+      .order("id");
+    if (historyError) throw historyError;
+
     return NextResponse.json({
       success: true,
       data: {

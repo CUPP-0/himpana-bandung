@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import pool from "@/lib/db";
+import supabase from "@/lib/db";
 
 export async function POST(req) {
   try {
@@ -37,55 +37,55 @@ export async function POST(req) {
     const noWa = String(d.no_wa).trim();
 
     if (nomorKta) {
-      const [existingKta] = await pool.execute(
-        "SELECT id FROM members WHERE nomor_anggota = ? LIMIT 1",
-        [nomorKta]
-      );
-      if (existingKta.length) {
+      const { data, error } = await supabase.from("members").select("id").eq("nomor_anggota", nomorKta).limit(1);
+      if (error) throw error;
+      if (data.length) {
         return NextResponse.json({ error: "Nomor KTA tersebut sudah terdaftar sebagai nomor anggota." }, { status: 409 });
       }
     }
 
-    const [existingPensiun] = await pool.execute(
-      "SELECT id FROM members WHERE nomor_pensiun = ? LIMIT 1",
-      [nomorPensiun]
-    );
+    const { data: existingPensiun, error: pensiunError } = await supabase
+      .from("members")
+      .select("id")
+      .eq("nomor_pensiun", nomorPensiun)
+      .limit(1);
+    if (pensiunError) throw pensiunError;
     if (existingPensiun.length) {
       return NextResponse.json({ error: "Nomor pensiun tersebut sudah terdaftar." }, { status: 409 });
     }
 
-    const [result] = await pool.execute(
-      `INSERT INTO members (
-        nomor_anggota, nama, no_wa, email, status_kta, status_data_ulang,
-        nomor_pensiun, tanggal_lahir, alamat_lengkap, kode_pos,
-        kabupaten_id, kabupaten, kecamatan_id, kecamatan, kelurahan_id, kelurahan
-      ) VALUES (?, ?, ?, NULL, ?, 'BLMDU', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        nomorKta,
+    const { data: member, error } = await supabase
+      .from("members")
+      .insert({
+        nomor_anggota: nomorKta,
         nama,
-        noWa,
-        nomorKta ? "Sudah" : "Belum",
-        nomorPensiun,
-        d.tanggal_lahir,
-        String(d.alamat_lengkap).trim(),
-        String(d.kode_pos).trim(),
-        kabupatenId,
+        no_wa: noWa,
+        email: null,
+        status_kta: nomorKta ? "Sudah" : "Belum",
+        status_data_ulang: "BLMDU",
+        nomor_pensiun: nomorPensiun,
+        tanggal_lahir: d.tanggal_lahir,
+        alamat_lengkap: String(d.alamat_lengkap).trim(),
+        kode_pos: String(d.kode_pos).trim(),
+        kabupaten_id: kabupatenId,
         kabupaten,
-        d.kecamatan_id ? String(d.kecamatan_id) : null,
-        String(d.kecamatan).trim(),
-        d.kelurahan_id ? String(d.kelurahan_id) : null,
-        String(d.kelurahan).trim(),
-      ]
-    );
+        kecamatan_id: d.kecamatan_id ? String(d.kecamatan_id) : null,
+        kecamatan: String(d.kecamatan).trim(),
+        kelurahan_id: d.kelurahan_id ? String(d.kelurahan_id) : null,
+        kelurahan: String(d.kelurahan).trim(),
+      })
+      .select("id")
+      .single();
+    if (error) throw error;
 
     return NextResponse.json({
       success: true,
-      member_id: result.insertId,
+      member_id: member.id,
       message: "Pendaftaran berhasil. Data Anda sudah tersimpan sebagai anggota HIMPANA Cabang Bandung dengan status BLMDU.",
     }, { status: 201 });
   } catch (error) {
     console.error("Register member error:", error);
-    if (error?.code === "ER_DUP_ENTRY") {
+    if (error?.code === "23505") {
       return NextResponse.json({ error: "Nomor KTA atau nomor pensiun tersebut sudah terdaftar." }, { status: 409 });
     }
     return NextResponse.json({ error: "Pendaftaran belum dapat disimpan. Silakan coba kembali." }, { status: 500 });

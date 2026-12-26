@@ -1,4 +1,4 @@
-import pool from "@/lib/db";
+import supabase from "@/lib/db";
 import Link from "next/link";
 import {
   Users,
@@ -17,22 +17,30 @@ async function getPublicData() {
   let stats = { total: 0, dataUlang: 0 };
   let deaths = [];
   try {
-    const [[row]] = await pool.query(`
-      SELECT COUNT(*) AS total,
-      COALESCE(SUM(status_data_ulang NOT IN ('BLMDU','BWDU')),0) AS data_ulang
-      FROM members
-    `);
+    const [{ count: total, error: totalError }, { count: dataUlang, error: dataUlangError }] = await Promise.all([
+      supabase.from("members").select("id", { count: "exact", head: true }),
+      supabase.from("members").select("id", { count: "exact", head: true }).not("status_data_ulang", "in", '("BLMDU","BWDU")'),
+    ]);
+    if (totalError) throw totalError;
+    if (dataUlangError) throw dataUlangError;
     stats = {
-      total: Number(row.total || 0),
-      dataUlang: Number(row.data_ulang || 0),
+      total: total || 0,
+      dataUlang: dataUlang || 0,
     };
-  } catch {}
+  } catch (error) {
+    console.error("Public member statistics error:", error);
+  }
   try {
-    const [rows] = await pool.query(
-      "SELECT id,nama,nomor_pensiun,tanggal_meninggal,keterangan FROM member_deaths ORDER BY tanggal_meninggal DESC LIMIT 100",
-    );
-    deaths = rows;
-  } catch {}
+    const { data, error } = await supabase
+      .from("member_deaths")
+      .select("id,nama,nomor_pensiun,tanggal_meninggal,keterangan")
+      .order("tanggal_meninggal", { ascending: false })
+      .limit(100);
+    if (error) throw error;
+    deaths = data;
+  } catch (error) {
+    console.error("Public member death records error:", error);
+  }
   return { stats, deaths };
 }
 

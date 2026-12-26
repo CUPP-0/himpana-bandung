@@ -1,1 +1,52 @@
-import {NextResponse} from "next/server";import pool from "@/lib/db";import {requireAdmin} from "@/lib/auth";export async function GET(req){try{await requireAdmin();const u=new URL(req.url),q=u.searchParams.get("q")||"",kta=u.searchParams.get("kta")||"",ulang=u.searchParams.get("ulang")||"";let sql="SELECT * FROM members WHERE (nama LIKE ? OR nomor_anggota LIKE ? OR no_wa LIKE ?)";let a=[`%${q}%`,`%${q}%`,`%${q}%`];if(kta){sql+=" AND status_kta=?";a.push(kta)}if(ulang){sql+=" AND status_data_ulang=?";a.push(ulang)}sql+=" ORDER BY nama LIMIT 1500";const [data]=await pool.execute(sql,a);return NextResponse.json({data})}catch(e){return NextResponse.json({error:"Tidak dapat mengambil anggota"},{status:e.message==="UNAUTHORIZED"?401:500})}}export async function POST(req){try{await requireAdmin();const d=await req.json();if(!d.nama?.trim())return NextResponse.json({error:"Nama wajib diisi"},{status:400});const [r]=await pool.execute("INSERT INTO members(nomor_anggota,nama,no_wa,email,status_kta,status_data_ulang) VALUES(?,?,?,?,?,?)",[d.nomor_anggota||null,d.nama.trim(),d.no_wa||null,d.email||null,d.status_kta||"Belum",d.status_data_ulang||"BLMDU"]);return NextResponse.json({success:true,id:r.insertId})}catch(e){console.error(e);return NextResponse.json({error:"Gagal menyimpan anggota. Periksa kemungkinan nomor anggota duplikat."},{status:500})}}
+import { NextResponse } from "next/server";
+import supabase from "@/lib/db";
+import { requireAdmin } from "@/lib/auth";
+
+function searchValue(value) {
+  return value.replace(/[(),\\"']/g, " ").trim();
+}
+
+export async function GET(req) {
+  try {
+    await requireAdmin();
+    const u = new URL(req.url);
+    const q = searchValue(u.searchParams.get("q") || "");
+    const kta = u.searchParams.get("kta") || "";
+    const ulang = u.searchParams.get("ulang") || "";
+    let query = supabase.from("members").select("*").order("nama").limit(1500);
+    if (q) query = query.or(`nama.ilike.%${q}%,nomor_anggota.ilike.%${q}%,no_wa.ilike.%${q}%`);
+    if (kta) query = query.eq("status_kta", kta);
+    if (ulang) query = query.eq("status_data_ulang", ulang);
+    const { data, error } = await query;
+    if (error) throw error;
+    return NextResponse.json({ data });
+  } catch (e) {
+    console.error(e);
+    return NextResponse.json({ error: "Tidak dapat mengambil anggota" }, { status: e?.message === "UNAUTHORIZED" ? 401 : 500 });
+  }
+}
+
+export async function POST(req) {
+  try {
+    await requireAdmin();
+    const d = await req.json();
+    if (!d.nama?.trim()) return NextResponse.json({ error: "Nama wajib diisi" }, { status: 400 });
+    const { data, error } = await supabase
+      .from("members")
+      .insert({
+        nomor_anggota: d.nomor_anggota || null,
+        nama: d.nama.trim(),
+        no_wa: d.no_wa || null,
+        email: d.email || null,
+        status_kta: d.status_kta || "Belum",
+        status_data_ulang: d.status_data_ulang || "BLMDU",
+      })
+      .select("id")
+      .single();
+    if (error) throw error;
+    return NextResponse.json({ success: true, id: data.id });
+  } catch (e) {
+    console.error(e);
+    return NextResponse.json({ error: "Gagal menyimpan anggota. Periksa kemungkinan nomor anggota duplikat." }, { status: e?.message === "UNAUTHORIZED" ? 401 : 500 });
+  }
+}

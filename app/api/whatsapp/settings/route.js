@@ -1,8 +1,52 @@
 import { NextResponse } from "next/server";
-import pool from "@/lib/db";
+import supabase from "@/lib/db";
 import { requireAdmin } from "@/lib/auth";
+
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-async function ensureTable(){await pool.execute(`CREATE TABLE IF NOT EXISTS whatsapp_settings(setting_key VARCHAR(80) NOT NULL PRIMARY KEY,setting_value TEXT NULL,updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP) ENGINE=InnoDB`);}
-export async function GET(){try{await requireAdmin();await ensureTable();const [[row]]=await pool.execute("SELECT setting_value FROM whatsapp_settings WHERE setting_key=? LIMIT 1",["iuran_notification_group"]);return NextResponse.json({success:true,selectedGroup:row?.setting_value||""},{headers:{"Cache-Control":"no-store"}});}catch(e){const unauthorized=e?.message==="UNAUTHORIZED";return NextResponse.json({error:unauthorized?"Sesi login berakhir.":"Gagal mengambil pengaturan grup."},{status:unauthorized?401:500});}}
-export async function POST(req){try{await requireAdmin();const {groupId}=await req.json();if(typeof groupId!=="string"||!/^\d+(?:-\d+)?@g\.us$/.test(groupId))return NextResponse.json({error:"ID grup WhatsApp tidak valid."},{status:400});await ensureTable();await pool.execute("INSERT INTO whatsapp_settings(setting_key,setting_value) VALUES(?,?) ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)",["iuran_notification_group",groupId]);return NextResponse.json({success:true,selectedGroup:groupId});}catch(e){const unauthorized=e?.message==="UNAUTHORIZED";console.error("WhatsApp group setting:",e);return NextResponse.json({error:unauthorized?"Sesi login berakhir.":"Gagal menyimpan grup."},{status:unauthorized?401:500});}}
+
+export async function GET() {
+  try {
+    await requireAdmin();
+    const { data, error } = await supabase
+      .from("whatsapp_settings")
+      .select("setting_value")
+      .eq("setting_key", "iuran_notification_group")
+      .maybeSingle();
+    if (error) throw error;
+    return NextResponse.json(
+      { success: true, selectedGroup: data?.setting_value || "" },
+      { headers: { "Cache-Control": "no-store" } }
+    );
+  } catch (e) {
+    const unauthorized = e?.message === "UNAUTHORIZED";
+    console.error("WhatsApp group setting:", e);
+    return NextResponse.json(
+      { error: unauthorized ? "Sesi login berakhir." : "Gagal mengambil pengaturan grup." },
+      { status: unauthorized ? 401 : 500 }
+    );
+  }
+}
+
+export async function POST(req) {
+  try {
+    await requireAdmin();
+    const { groupId } = await req.json();
+    if (typeof groupId !== "string" || !/^\d+(?:-\d+)?@g\.us$/.test(groupId)) {
+      return NextResponse.json({ error: "ID grup WhatsApp tidak valid." }, { status: 400 });
+    }
+    const { error } = await supabase.from("whatsapp_settings").upsert(
+      { setting_key: "iuran_notification_group", setting_value: groupId },
+      { onConflict: "setting_key" }
+    );
+    if (error) throw error;
+    return NextResponse.json({ success: true, selectedGroup: groupId });
+  } catch (e) {
+    const unauthorized = e?.message === "UNAUTHORIZED";
+    console.error("WhatsApp group setting:", e);
+    return NextResponse.json(
+      { error: unauthorized ? "Sesi login berakhir." : "Gagal menyimpan grup." },
+      { status: unauthorized ? 401 : 500 }
+    );
+  }
+}
