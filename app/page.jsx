@@ -28,7 +28,22 @@ async function getPublicData() {
       dataUlang: dataUlang || 0,
     };
   } catch (error) {
-    console.error("Public member statistics error:", error);
+    console.error(
+      "Public member statistics error:",
+      JSON.stringify(
+        {
+          name: error?.name,
+          message: error?.message || String(error),
+          code: error?.code,
+          details: error?.details,
+          hint: error?.hint,
+          status: error?.status,
+          stack: error?.stack,
+        },
+        null,
+        2
+      )
+    );
   }
   try {
     const { data, error } = await supabase
